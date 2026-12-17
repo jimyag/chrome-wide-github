@@ -8,6 +8,16 @@ body:not(.wgh-disabled) .application-main .container-lg  {
   margin-left: 0px !important;
 }
 
+/* Repository home and rendered Markdown files (Dec 2026): the same containers, now under
+   main#ui-service-main-content instead of .application-main */
+body:not(.wgh-disabled) #ui-service-main-content .container-xl {
+  max-width: none !important;
+}
+body:not(.wgh-disabled) #ui-service-main-content .container-lg {
+  max-width: none !important;
+  margin-left: 0px !important;
+}
+
 /* Repository home sidebar */
 body:not(.wgh-disabled) .react-repos-overview-margin {
   margin-right: 0;
