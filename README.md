@@ -109,32 +109,11 @@ If saved categories cannot be read, an error is shown and all bulk actions are
 disabled. Retry settings reloads the saved selection without falling back to
 All files.
 
-Switching to open tabs
----------------------
-
-In the Chrome and Firefox extensions, when a new tab opens a GitHub or Gist page
-that is already open, the extension switches to the open tab and closes the new
-one. This covers links opened in a new tab, addresses typed into a new tab, and
-links opened from other applications; navigating inside an existing tab is left
-alone.
-
-- Pages are the same when their address matches apart from a trailing slash, the
-  `#` fragment, and GitHub's notification and email tracking parameters. Other
-  query parameters count, so `?w=1` or a different issue search is a different page.
-- If the new link has a different fragment, such as a comment anchor, the open tab
-  scrolls to it without reloading.
-- A tab opened in the background closes without taking focus.
-- Duplicate Tab still works: a copy opened from the matching tab is kept.
-- Private windows are matched only with private windows.
-
-This needs host access to `github.com` and `gist.github.com` to read tab addresses.
-
 Development
 -----------
 
 Run `node --test wide-github-toggle.test.js` to check classification, per-file
-processing, incomplete lists, cancellation, timeouts, storage-read recovery, and
-switching to open tabs.
+processing, incomplete lists, cancellation, timeouts, and storage-read recovery.
 
 To generate the user.js for Greasemonkey, run `make js`.
 
