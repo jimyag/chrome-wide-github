@@ -29,35 +29,62 @@ Pull request actions
 
 In the Chrome and Firefox extensions, open the Files menu on the pull request
 Files changed action bar and check one or more categories before clicking Review
-or Unreview. Files matching any selected category are included. All files clears
-the other choices; choosing a specific category clears All files. Selecting no
-categories disables Review and Unreview. Your selection is saved in the
-extension's local storage and restored across pull requests and browser restarts.
+or Unreview. The menu has three groups, built from the files in the current pull
+request; options with no files are hidden unless they are selected:
 
-Available categories:
+- File types: a file matches if it is in any selected type. All files clears the
+  other file types; choosing a specific type clears All files.
+- Folders: when any folder is selected, only files in a selected folder match.
+- Change types (Added, Modified, Removed, Renamed, read from the file tree icons):
+  when any is selected, only files with a selected change type match.
 
-- Markdown: `.md`, `.markdown`, `.mdown`, `.mkd`, and `.mdx`.
-- Rust: `.rs`, including Rust test files.
+Selecting only folders or change types includes every file type in them. Selecting
+nothing disables Review and Unreview. Your selection is saved in the extension's
+local storage and restored across pull requests and browser restarts; a saved
+language or folder that is absent from the current pull request stays selected
+and is shown with a count of 0.
+
+File types, checked in this order; each file belongs to the first that applies:
+
 - Generated code: files GitHub identifies with its generated-file notice or
-  `data-generated="true"` marker. No diff needs to be loaded to mark them Viewed.
-  The classification is remembered within the current PR page after Load Diff.
-  GitHub must expose that notice or marker while the extension is active; files
-  already rendered without either signal cannot be identified as generated.
-- Go files and Go test files: `.go`, separated by test naming.
-- Frontend files and Frontend test files: JS/TS (including JSX, TSX, MJS and CJS),
-  Vue, Svelte, HTML, and CSS/SCSS/Sass/Less, separated by test naming.
-- All test files: tests across languages, excluding generated files and Markdown.
-- Other files: files outside all the categories above.
+  `data-generated="true"` marker, and paths such as `*.pb.go`, `*.pb.gw.go`,
+  `zz_generated*.go`, `*_generated.*`, `*.generated.*`, `*.min.js`, `*.min.css`,
+  `*_pb2.py` and `*.pb.cc`. No diff needs to be loaded to mark them Viewed. The
+  GitHub classification is remembered within the current PR page after Load Diff;
+  files already rendered without either signal cannot be identified as generated.
+  Generated code stays in the menu even with a count of 0, because GitHub's marker
+  is only known once a diff loads.
+- Markdown: `.md`, `.markdown`, `.mdown`, `.mkd`, and `.mdx`.
+- Dependencies and lock files: manifests and lock files such as `go.mod`,
+  `go.sum`, `package.json`, `pnpm-lock.yaml`, `Cargo.lock`, `requirements*.txt`,
+  `pyproject.toml` and `pom.xml`, and anything under `vendor/`, `node_modules/` or
+  `third_party/`.
+- A language and its tests, for example Go and Go tests, Python and Python tests,
+  by file extension. Supported: Go, Rust, Python, TypeScript, JavaScript, Vue,
+  Svelte, HTML, CSS (including SCSS, Sass and Less), Java, Kotlin, Scala, C, C++,
+  C#, Ruby, PHP, Swift, Objective-C, Dart, Lua, Shell, SQL, Protobuf, Terraform,
+  Elixir, Zig and Nix.
+- All tests: language tests, plus test files in no listed language such as
+  `testdata/input.json`.
+- Config and build: YAML, JSON, TOML, INI, XML and similar files, dotfiles,
+  `.github/`, `Dockerfile*`, `Makefile`, `Jenkinsfile` and `*.mk`.
+- Other files: everything else.
 - All files: includes every file, including generated files.
 
-Generated files are excluded from the language and test categories. Tests are
-identified by `test`, `tests`, or `spec` filename segments (including Go's
-`_test.go`), or directories named `test`, `tests`, `__tests__`, `testdata`,
-`fixtures`, `cypress`, or `e2e`. Tests defined inside a regular Rust source file
-remain in Rust; the extension does not inspect code to classify tests.
+Tests are identified by `test`, `tests`, or `spec` filename segments (including
+Go's `_test.go`), class-style names such as `FooTest.java`, `FooTests.cs`,
+`FooSpec.scala` and `FooIT.java`, or directories named `test`, `tests`,
+`__tests__`, `testdata`, `fixtures`, `cypress`, or `e2e`. Tests defined inside a
+regular source file stay in the language category; the extension does not
+inspect code to classify tests.
 
-The menu shows counts for known file categories, a preview of matches, and counts
-of unloaded files and unknown paths. Counts can change as files load. Review and
+Folders are top-level directories; under `packages/`, `apps/`, `services/`,
+`libs/`, `modules/`, `crates/` and `plugins/` they go one level deeper, such as
+`packages/web/`. Files at the repository root are grouped as Root files.
+
+Counts and the preview of matches use every file listed in the file tree, including
+diffs that have not loaded. The preview also shows counts of unloaded files and
+unknown paths. Counts can change as files load. Review and
 Unreview process files individually using the diff containers and file tree,
 including files above the current scroll position. Collapsed tree directories
 are expanded, and unloaded diffs are opened through their file links. If GitHub
@@ -82,11 +109,32 @@ If saved categories cannot be read, an error is shown and all bulk actions are
 disabled. Retry settings reloads the saved selection without falling back to
 All files.
 
+Switching to open tabs
+---------------------
+
+In the Chrome and Firefox extensions, when a new tab opens a GitHub or Gist page
+that is already open, the extension switches to the open tab and closes the new
+one. This covers links opened in a new tab, addresses typed into a new tab, and
+links opened from other applications; navigating inside an existing tab is left
+alone.
+
+- Pages are the same when their address matches apart from a trailing slash, the
+  `#` fragment, and GitHub's notification and email tracking parameters. Other
+  query parameters count, so `?w=1` or a different issue search is a different page.
+- If the new link has a different fragment, such as a comment anchor, the open tab
+  scrolls to it without reloading.
+- A tab opened in the background closes without taking focus.
+- Duplicate Tab still works: a copy opened from the matching tab is kept.
+- Private windows are matched only with private windows.
+
+This needs host access to `github.com` and `gist.github.com` to read tab addresses.
+
 Development
 -----------
 
 Run `node --test wide-github-toggle.test.js` to check classification, per-file
-processing, incomplete lists, cancellation, timeouts, and storage-read recovery.
+processing, incomplete lists, cancellation, timeouts, storage-read recovery, and
+switching to open tabs.
 
 To generate the user.js for Greasemonkey, run `make js`.
 

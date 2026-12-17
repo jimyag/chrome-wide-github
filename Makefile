@@ -12,6 +12,7 @@ chrome-extension:
 	cp LICENSE build/chrome/LICENSE
 	cp chrome/manifest.json build/chrome/manifest.json
 	cp chrome/background.js build/chrome/background.js
+	cp tab-dedupe.js build/chrome/tab-dedupe.js
 	cp wide-github.css build/chrome/wide-github.css
 	cp wide-github-toggle.js build/chrome/wide-github-toggle.js
 	cp -rT icons build/chrome/icons/
@@ -23,6 +24,7 @@ mozilla-extension:
 	cp LICENSE build/mozilla/LICENSE
 	cp mozilla/manifest.json build/mozilla/manifest.json
 	cp mozilla/background.js build/mozilla/background.js
+	cp tab-dedupe.js build/mozilla/tab-dedupe.js
 	cp wide-github.css build/mozilla/wide-github.css
 	cp wide-github-toggle.js build/mozilla/wide-github-toggle.js
 	cp -rT icons build/mozilla/icons/

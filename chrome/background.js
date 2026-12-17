@@ -1,3 +1,5 @@
+importScripts('tab-dedupe.js');
+
 var toggle = true;
 
 chrome.action.onClicked.addListener((tab) => {

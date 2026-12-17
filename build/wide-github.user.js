@@ -100,6 +100,21 @@ var styleSheet = "" +
   "max-width: none;" +
 "}" +
 
+/* Issue page (Dec 2026): rendered under main#ui-service-main-content, outside .application-main,
+   "with CSS module classes like ContentWrapper-module_HASH_contentContainer */
+"body:not(.wgh-disabled) div[class*='ContentWrapper-module'][class*='contentContainer'] {" +
+  "max-width: none;" +
+"}" +
+
+// Issues list page (Dec 2026): Primer PageLayout content capped at 1280px
+"body:not(.wgh-disabled) #ui-service-main-content div[class^='prc-PageLayout-Content-'] {" +
+  "max-width: none;" +
+"}" +
+// Issue and pull request list headers (Dec 2026): title, search and New button
+"body:not(.wgh-disabled) div[class^='prc-PageLayout-HeaderContent-'] > div[class^='HeaderInner__'] {" +
+  "max-width: none;" +
+"}" +
+
 // New issue page
 "body:not(.wgh-disabled) .application-main div[data-target=\"react-app.reactRoot\"] div[class^='IssueCreatePage-module__createPaneContainer-'] {" +
   "max-width: none;" +
@@ -112,6 +127,11 @@ var styleSheet = "" +
 
 // PR Page (May 2026)
 "body:not(.wgh-disabled) .application-main div[data-target=\"react-app.reactRoot\"] div[class^='prc-PageLayout-ContentWrapper'] {" +
+  "max-width: none;" +
+"}" +
+
+// PR header (Dec 2026)
+"body:not(.wgh-disabled) .application-main div[data-target=\"react-app.reactRoot\"] div[class*='constrainedHeader__'] {" +
   "max-width: none;" +
 "}" +
 
@@ -164,6 +184,8 @@ var styleSheet = "" +
   "top: 100%;" +
   "left: 0;" +
   "min-width: 210px;" +
+  "max-height: min(70vh, 640px);" +
+  "overflow-y: auto;" +
   "margin: 4px 0 0;" +
   "padding: 8px 12px;" +
   "border: 1px solid var(--borderColor-default, #d0d7de);" +
@@ -180,6 +202,18 @@ var styleSheet = "" +
   "padding: 4px 0;" +
   "cursor: pointer;" +
   "white-space: nowrap;" +
+"}" +
+
+"body:not(.wgh-disabled) .wgh-pr-category-group + .wgh-pr-category-group {" +
+  "margin-top: 8px;" +
+  "padding-top: 8px;" +
+  "border-top: 1px solid var(--borderColor-muted, #d8dee4);" +
+"}" +
+
+"body:not(.wgh-disabled) .wgh-pr-category-heading {" +
+  "color: var(--fgColor-muted, #59636e);" +
+  "font-size: 12px;" +
+  "font-weight: 600;" +
 "}" +
 
 "body:not(.wgh-disabled) .wgh-pr-preview," +

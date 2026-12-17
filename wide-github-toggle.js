@@ -29,18 +29,66 @@ const WGH_BULK_ACTION_POLL_MS = 250;
 const WGH_BULK_ACTION_MAX_DURATION_MS = 120000;
 const WGH_FILE_ACTION_TIMEOUT_MS = 5000;
 const WGH_FILE_SELECTOR = '.file.js-file, [data-testid="diff-file"], [role="region"][id^="diff-"]';
-const WGH_FILE_CATEGORIES = [
-  ['all', 'All files'],
+// [id, label, extensions]; language categories are created only for languages present in the PR.
+const WGH_LANGUAGES = [
+  ['go', 'Go', ['go']],
+  ['rust', 'Rust', ['rs']],
+  ['python', 'Python', ['py', 'pyi']],
+  ['typescript', 'TypeScript', ['ts', 'tsx', 'mts', 'cts']],
+  ['javascript', 'JavaScript', ['js', 'jsx', 'mjs', 'cjs']],
+  ['vue', 'Vue', ['vue']],
+  ['svelte', 'Svelte', ['svelte']],
+  ['html', 'HTML', ['html', 'htm']],
+  ['css', 'CSS', ['css', 'scss', 'sass', 'less']],
+  ['java', 'Java', ['java']],
+  ['kotlin', 'Kotlin', ['kt', 'kts']],
+  ['scala', 'Scala', ['scala']],
+  ['c', 'C', ['c', 'h']],
+  ['cpp', 'C++', ['cc', 'cpp', 'cxx', 'hpp', 'hh', 'hxx']],
+  ['csharp', 'C#', ['cs']],
+  ['ruby', 'Ruby', ['rb']],
+  ['php', 'PHP', ['php']],
+  ['swift', 'Swift', ['swift']],
+  ['objc', 'Objective-C', ['m', 'mm']],
+  ['dart', 'Dart', ['dart']],
+  ['lua', 'Lua', ['lua']],
+  ['shell', 'Shell', ['sh', 'bash', 'zsh']],
+  ['sql', 'SQL', ['sql']],
+  ['protobuf', 'Protobuf', ['proto']],
+  ['terraform', 'Terraform', ['tf', 'hcl']],
+  ['elixir', 'Elixir', ['ex', 'exs']],
+  ['zig', 'Zig', ['zig']],
+  ['nix', 'Nix', ['nix']],
+];
+const WGH_LANGUAGE_LABELS = new Map(WGH_LANGUAGES.map(([id, label]) => [id, label]));
+const WGH_LANGUAGE_BY_EXTENSION = new Map(WGH_LANGUAGES.flatMap(([id, , extensions]) =>
+  extensions.map((extension) => [extension, id])));
+// Type categories other than languages, in menu order.
+const WGH_TYPE_CATEGORIES = [
   ['markdown', 'Markdown'],
-  ['rust', 'Rust'],
   ['generated', 'Generated code'],
-  ['go', 'Go files'],
-  ['go-test', 'Go test files'],
-  ['frontend', 'Frontend files'],
-  ['frontend-test', 'Frontend test files'],
-  ['test', 'All test files'],
+  ['deps', 'Dependencies and lock files'],
+  ['config', 'Config and build'],
+  ['test', 'All tests'],
   ['other', 'Other files'],
 ];
+const WGH_CHANGE_TYPES = [
+  ['added', 'Added'],
+  ['modified', 'Modified'],
+  ['removed', 'Removed'],
+  ['renamed', 'Renamed'],
+];
+// Top-level folders whose children are separate packages, grouped one level deeper.
+const WGH_MONOREPO_DIRS = new Set(['packages', 'apps', 'services', 'libs', 'modules', 'crates', 'plugins']);
+const WGH_MARKDOWN_PATH = /\.(?:md|markdown|mdown|mkd|mdx)$/i;
+const WGH_GENERATED_PATH = /(?:\.pb(?:\.gw)?\.go|(?:^|\/)zz_generated[^/]*\.go|[._]generated\.[^/.]+|\.min\.(?:js|css)|_pb2(?:_grpc)?\.pyi?|\.pb\.(?:cc|h))$/;
+const WGH_DEPENDENCY_FILE = /^(?:go\.(?:mod|sum|work|work\.sum)|package(?:-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.(?:toml|lock)|requirements[^/]*\.txt|Pipfile(?:\.lock)?|poetry\.lock|uv\.lock|pyproject\.toml|Gemfile(?:\.lock)?|composer\.(?:json|lock)|pom\.xml|(?:build|settings)\.gradle(?:\.kts)?|gradle\.lockfile|Podfile(?:\.lock)?|Package\.(?:swift|resolved)|mix\.lock|flake\.lock)$/;
+const WGH_DEPENDENCY_DIR = /(?:^|\/)(?:vendor|node_modules|third_party)\//;
+const WGH_CONFIG_PATH = /(?:(?:^|\/)\.github\/.*|\.(?:ya?ml|json[c5]?|toml|ini|cfg|conf|env|properties|xml|mk)|(?:^|\/)(?:Dockerfile[^/]*|Containerfile|(?:GNU)?[Mm]akefile|Jenkinsfile|Procfile|Taskfile[^/]*|Vagrantfile|CODEOWNERS)|(?:^|\/)\.[^/]+)$/;
+// shortcut: Infer tests from paths; add project-specific rules if naming differs.
+const WGH_TEST_DIR = /(?:^|\/)(?:__tests__|tests?|testdata|fixtures|cypress|e2e)\//i;
+const WGH_TEST_NAME = /(?:^|[._-])(?:test|tests|spec)(?:[._-]|$)/i;
+const WGH_TEST_CLASS_NAME = /[a-z0-9](?:Tests?|Spec|IT)\.[a-z]+$/;
 
 let syncScheduled = false;
 let domObserver = null;
@@ -181,9 +229,28 @@ function getFileInventory() {
     if (!link || !item.id) return;
     const id = link.getAttribute('href').slice(1);
     const existing = files.get(id);
-    files.set(id, {...existing, path: existing?.path || item.id, id, link});
+    files.set(id, {...existing, path: existing?.path || item.id, id, link,
+      status: getChangeStatus(item.querySelector('svg[class*="octicon-file-"]'))});
   });
   return Array.from(files.values());
+}
+
+// The file tree marks each file with an octicon: file-added, file-diff, file-removed or file-moved.
+function getChangeStatus(icon) {
+  const className = icon ? icon.getAttribute('class') || '' : '';
+  if (/\bocticon-file-added\b/.test(className)) return 'added';
+  if (/\bocticon-file-removed\b/.test(className)) return 'removed';
+  if (/\bocticon-file-(?:moved|renamed)\b/.test(className)) return 'renamed';
+  if (/\bocticon-file-(?:diff|modified)\b/.test(className)) return 'modified';
+  return '';
+}
+
+function getEntryInfo(entry) {
+  return {
+    path: entry.path,
+    status: entry.status || '',
+    generated: entry.element ? isGeneratedFile(entry.element) : generatedFilePaths.has(entry.path),
+  };
 }
 
 function getExpectedFileCount() {
@@ -228,9 +295,15 @@ async function runBulkAction(matcher, shouldClick, categories = null) {
     const refreshPending = () => {
       const inventory = getFileInventory();
       run.unknown = inventory.filter((entry) => !entry.path).map((entry) => entry.id || 'Unknown file');
-      run.pending = inventory.filter((entry) => entry.path && (!categories ||
-        (!entry.element && categories.includes('generated')) || categories.some((category) =>
-          matchesFileCategory(entry.path, category, entry.element ? isGeneratedFile(entry.element) : false))));
+      // GitHub marks generated files only after their diff loads, so an unloaded file stays
+      // pending if it would match either way; it is checked again once loaded.
+      run.pending = inventory.filter((entry) => {
+        if (!entry.path) return false;
+        if (!categories) return true;
+        const info = getEntryInfo(entry);
+        return matchesSelection(info, categories) ||
+          (!entry.element && matchesSelection({...info, generated: true}, categories));
+      });
       return inventory.length;
     };
     refreshPending();
@@ -277,8 +350,8 @@ async function runBulkAction(matcher, shouldClick, categories = null) {
         }
         if (!checkRun(run)) break;
         file = findFile(entry);
-        if (categories && !categories.some((category) =>
-          matchesFileCategory(entry.path, category, isGeneratedFile(file)))) {
+        if (categories && !matchesSelection({path: entry.path, status: entry.status || '',
+          generated: isGeneratedFile(file)}, categories)) {
           run.skipped.push(entry.path);
         } else if (!controls.length) {
           run.skipped.push(entry.path);
@@ -362,37 +435,139 @@ function isGeneratedFile(element) {
   return !!path && generatedFilePaths.has(path);
 }
 
+const pathTypeKeys = new Map();
+
+// Type categories a path belongs to, besides "all". Every file lands in exactly one of
+// generated, markdown, deps, lang:<id>, lang-test:<id>, test (tests without a known language),
+// config or other; language tests are also in "test".
+function getTypeKeys(path, generated = false) {
+  if (!path) return [];
+  if (generated) return ['generated'];
+  let keys = pathTypeKeys.get(path);
+  if (keys) return keys;
+  const name = path.split('/').pop();
+  const extension = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+  const language = WGH_LANGUAGE_BY_EXTENSION.get(extension);
+  const test = WGH_TEST_DIR.test(path) || WGH_TEST_NAME.test(name) || WGH_TEST_CLASS_NAME.test(name);
+  if (WGH_GENERATED_PATH.test(path)) keys = ['generated'];
+  else if (WGH_MARKDOWN_PATH.test(path)) keys = ['markdown'];
+  else if (WGH_DEPENDENCY_DIR.test(path) || WGH_DEPENDENCY_FILE.test(name)) keys = ['deps'];
+  else if (language) keys = test ? [`lang-test:${language}`, 'test'] : [`lang:${language}`];
+  else if (test) keys = ['test'];
+  else if (WGH_CONFIG_PATH.test(path)) keys = ['config'];
+  else keys = ['other'];
+  pathTypeKeys.set(path, keys);
+  return keys;
+}
+
 function matchesFileCategory(path, category, generated = false) {
   if (category === 'all') {
     return true;
   }
-  if (!path) {
-    return false;
-  }
-  if (generated) {
-    return category === 'generated';
-  }
-  if (/\.(?:md|markdown|mdown|mkd|mdx)$/i.test(path)) {
-    return category === 'markdown';
-  }
+  return getTypeKeys(path, generated).includes(category);
+}
 
-  const go = /\.go$/i.test(path);
-  const rust = /\.rs$/i.test(path);
-  const frontend = /\.(?:[cm]?[jt]sx?|vue|svelte|html|css|scss|sass|less)$/i.test(path);
-  // shortcut: Infer tests from paths; add project-specific rules if naming differs.
-  const test = /(?:^|\/)(?:__tests__|tests?|testdata|fixtures|cypress|e2e)\//i.test(path) ||
-    /(?:^|[\/._-])(?:test|tests|spec)(?:[._-]|$)/i.test(path.split('/').pop());
+function getDirectory(path) {
+  const parts = path.split('/');
+  if (parts.length === 1) return '';
+  if (WGH_MONOREPO_DIRS.has(parts[0]) && parts.length > 2) return parts.slice(0, 2).join('/');
+  return parts[0];
+}
 
-  switch (category) {
-    case 'rust': return rust;
-    case 'go': return go && !test;
-    case 'frontend': return frontend && !test;
-    case 'go-test': return go && test;
-    case 'frontend-test': return frontend && test;
-    case 'test': return test;
-    case 'other': return !go && !rust && !frontend && !test;
-    default: return false;
-  }
+function getCategoryGroup(key) {
+  if (key.startsWith('dir:')) return 'dir';
+  if (key.startsWith('change:')) return 'change';
+  return 'type';
+}
+
+function isValidCategory(key) {
+  if (typeof key !== 'string') return false;
+  if (key === 'all' || WGH_TYPE_CATEGORIES.some(([category]) => category === key)) return true;
+  const language = key.match(/^lang(?:-test)?:(.+)$/);
+  if (language) return WGH_LANGUAGE_LABELS.has(language[1]);
+  if (key.startsWith('dir:')) return true;
+  if (key.startsWith('change:')) return WGH_CHANGE_TYPES.some(([status]) => `change:${status}` === key);
+  return false;
+}
+
+function getCategoryLabel(key) {
+  const language = key.match(/^lang(-test)?:(.+)$/);
+  if (language) return `${WGH_LANGUAGE_LABELS.get(language[2])}${language[1] ? ' tests' : ''}`;
+  if (key === 'all') return 'All files';
+  if (key === 'dir:') return 'Root files';
+  if (key.startsWith('dir:')) return `${key.slice(4)}/`;
+  const known = [...WGH_TYPE_CATEGORIES, ...WGH_CHANGE_TYPES.map(([status, label]) => [`change:${status}`, label])]
+    .find(([category]) => category === key);
+  return known ? known[1] : key;
+}
+
+// Types are OR-ed. Folders and change types narrow the result when any is selected;
+// with only folders or change types selected, every file type is included.
+function matchesSelection(info, categories) {
+  if (!info.path || !categories.length) return false;
+  const types = categories.filter((key) => getCategoryGroup(key) === 'type');
+  const dirs = categories.filter((key) => getCategoryGroup(key) === 'dir');
+  const changes = categories.filter((key) => getCategoryGroup(key) === 'change');
+  return (!types.length || types.some((key) => matchesFileCategory(info.path, key, info.generated))) &&
+    (!dirs.length || dirs.includes(`dir:${getDirectory(info.path)}`)) &&
+    (!changes.length || changes.includes(`change:${info.status}`));
+}
+
+// "All files" excludes other file types; folders and change types are kept alongside either.
+function toggleCategory(selected, key, checked) {
+  const rest = selected.filter((category) => category !== key);
+  if (!checked) return rest;
+  if (key === 'all') return [...rest.filter((category) => getCategoryGroup(category) !== 'type'), key];
+  if (getCategoryGroup(key) === 'type') return [...rest.filter((category) => category !== 'all'), key];
+  return [...rest, key];
+}
+
+function describeSelection(selected) {
+  if (!selected.length) return 'None';
+  const labels = (group) => selected.filter((key) => getCategoryGroup(key) === group).map(getCategoryLabel);
+  const types = labels('type');
+  const dirs = labels('dir');
+  const changes = labels('change');
+  return [
+    types.length ? types.join(', ') : 'All types',
+    dirs.length ? `in ${dirs.join(', ')}` : '',
+    changes.length ? `(${changes.join(', ')})` : '',
+  ].filter(Boolean).join(' ');
+}
+
+// Menu options for the current file list; empty options are hidden unless selected.
+function getCategoryOptions(infos, selected, total) {
+  const counts = new Map();
+  const languageTotals = new Map();
+  const bump = (key) => counts.set(key, (counts.get(key) || 0) + 1);
+  infos.forEach((info) => {
+    getTypeKeys(info.path, info.generated).forEach((key) => {
+      bump(key);
+      const language = key.match(/^lang(?:-test)?:(.+)$/);
+      if (language) languageTotals.set(language[1], (languageTotals.get(language[1]) || 0) + 1);
+    });
+    bump(`dir:${getDirectory(info.path)}`);
+    if (info.status) bump(`change:${info.status}`);
+  });
+  selected.forEach((key) => {
+    const language = key.match(/^lang(?:-test)?:(.+)$/);
+    if (language && !languageTotals.has(language[1])) languageTotals.set(language[1], 0);
+  });
+  const option = (group, key) => ({group, key, label: getCategoryLabel(key), count: counts.get(key) || 0});
+  const shown = ({key, count}) => count > 0 || selected.includes(key);
+  const languages = Array.from(languageTotals).sort((a, b) => b[1] - a[1] ||
+    WGH_LANGUAGE_LABELS.get(a[0]).localeCompare(WGH_LANGUAGE_LABELS.get(b[0])));
+  const types = [
+    {...option('type', 'all'), count: total},
+    ...languages.flatMap(([id]) => [option('type', `lang:${id}`), option('type', `lang-test:${id}`)]).filter(shown),
+    // Generated stays visible: unloaded diffs are only known to be generated after loading.
+    ...WGH_TYPE_CATEGORIES.map(([key]) => option('type', key)).filter((item) => item.key === 'generated' || shown(item)),
+  ];
+  const dirKeys = new Set([...counts.keys(), ...selected].filter((key) => key.startsWith('dir:')));
+  const dirs = Array.from(dirKeys, (key) => option('dir', key))
+    .sort((a, b) => (a.key === 'dir:') - (b.key === 'dir:') || a.key.localeCompare(b.key));
+  const changes = WGH_CHANGE_TYPES.map(([status]) => option('change', `change:${status}`)).filter(shown);
+  return [...types, ...dirs, ...changes];
 }
 
 function isSourceToggle(element, text) {
@@ -464,32 +639,71 @@ function createActionBar() {
     scheduleSyncActionBar();
   });
   const categoryLabels = new Map();
+  let previousOptions = '';
   let previousDetails = '';
+  const groups = [['type', 'File types'], ['dir', 'Folders'], ['change', 'Change types']].map(([group, text]) => {
+    const section = document.createElement('div');
+    section.className = 'wgh-pr-category-group';
+    section.dataset.group = group;
+    const heading = document.createElement('div');
+    heading.className = 'wgh-pr-category-heading';
+    heading.textContent = text;
+    const list = document.createElement('div');
+    section.append(heading, list);
+    choices.append(section);
+    return [group, {section, list}];
+  });
+  const groupLists = new Map(groups);
+  function createChoice(key) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = key;
+    input.addEventListener('change', () => {
+      selectedCategories = toggleCategory(selectedCategories, key, input.checked);
+      updateChoices();
+      chrome.storage.local.set({wghReviewCategories: selectedCategories}, () => {
+        saveStatus.textContent = chrome.runtime.lastError ?
+          `Could not save categories: ${chrome.runtime.lastError.message}` : '';
+      });
+    });
+    const countLabel = document.createElement('span');
+    categoryLabels.set(key, countLabel);
+    label.append(input, countLabel);
+    return label;
+  }
   function updateChoices() {
     const inventory = getFileInventory();
-    const known = inventory.filter((entry) => entry.path && entry.element);
+    const infos = inventory.filter((entry) => entry.path).map(getEntryInfo);
     const unloaded = inventory.filter((entry) => !entry.element).length;
     const unknown = inventory.filter((entry) => !entry.path).length;
+    const options = getCategoryOptions(infos, selectedCategories, inventory.length);
+    const optionsKey = options.map(({key}) => key).join('\n');
+    // Rebuild checkboxes only when the set of categories changes, not on every count update.
+    if (optionsKey !== previousOptions) {
+      categoryLabels.clear();
+      groupLists.forEach(({section, list}, group) => {
+        const items = options.filter((item) => item.group === group);
+        list.replaceChildren(...items.map(({key}) => createChoice(key)));
+        section.hidden = !items.length;
+      });
+      previousOptions = optionsKey;
+    }
+    options.forEach(({key, label, count}) => {
+      const text = `${label} (${count})`;
+      const node = categoryLabels.get(key);
+      if (node.textContent !== text) node.textContent = text;
+    });
     choices.querySelectorAll('input').forEach((input) => {
       input.checked = selectedCategories.includes(input.value);
       input.disabled = !!activeRun || !!settingsError;
     });
-    WGH_FILE_CATEGORIES.forEach(([value, label]) => {
-      const count = value === 'all' ? inventory.length : known.filter((entry) =>
-        matchesFileCategory(entry.path, value, isGeneratedFile(entry.element))).length;
-      const text = `${label} (${count})`;
-      const node = categoryLabels.get(value);
-      if (node.textContent !== text) node.textContent = text;
-    });
-    const labels = WGH_FILE_CATEGORIES.filter(([value]) => selectedCategories.includes(value))
-      .map(([, label]) => label);
-    const title = labels.length ? `Files: ${labels.join(', ')}` : 'Files: None';
+    const title = `Files: ${describeSelection(selectedCategories)}`;
     if (summary.textContent !== title) summary.textContent = title;
     summary.title = title;
-    const matched = known.filter((entry) => selectedCategories.some((category) =>
-      matchesFileCategory(entry.path, category, isGeneratedFile(entry.element)))).length;
+    const matched = infos.filter((info) => matchesSelection(info, selectedCategories)).length;
     const expected = getExpectedFileCount() ?? inventory.length;
-    const previewText = `Matches: ${matched} known; listed ${inventory.length}/${expected} files; ${unloaded} unloaded; ${unknown} unknown paths`;
+    const previewText = `Matches: ${matched}; listed ${inventory.length}/${expected} files; ${unloaded} unloaded; ${unknown} unknown paths`;
     if (preview.textContent !== previewText) preview.textContent = previewText;
     const errorText = settingsError ? `Could not load categories: ${settingsError}. Bulk actions are disabled.` : '';
     if (settingsError && saveStatus.textContent !== errorText) saveStatus.textContent = errorText;
@@ -521,30 +735,6 @@ function createActionBar() {
     }
     resultDetails.hidden = !details.length;
   }
-  WGH_FILE_CATEGORIES.forEach(([value, text]) => {
-    const label = document.createElement('label');
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.value = value;
-    input.addEventListener('change', () => {
-      if (input.checked) {
-        selectedCategories = value === 'all' ? ['all'] :
-          [...selectedCategories.filter((category) => category !== 'all'), value];
-      } else {
-        selectedCategories = selectedCategories.filter((category) => category !== value);
-      }
-      updateChoices();
-      chrome.storage.local.set({wghReviewCategories: selectedCategories}, () => {
-        saveStatus.textContent = chrome.runtime.lastError ?
-          `Could not save categories: ${chrome.runtime.lastError.message}` : '';
-      });
-    });
-    const countLabel = document.createElement('span');
-    countLabel.textContent = text;
-    categoryLabels.set(value, countLabel);
-    label.append(input, countLabel);
-    choices.append(label);
-  });
   categories.append(summary, choices);
   bar.append(
     categories,
@@ -610,19 +800,14 @@ function findVisibleMatch(selectors) {
 }
 
 function findToolbarAnchorByText() {
-  const toolbarAnchors = document.querySelectorAll('button, summary, [role="button"], a[role="button"]');
-  for (const anchor of toolbarAnchors) {
-    if (!isVisible(anchor)) {
-      continue;
-    }
-
+  const toolbarAnchors = Array.from(document.querySelectorAll('button, summary, [role="button"], a[role="button"]'))
+    .filter(isVisible);
+  // Prefer the files toolbar: "Submit review" also sits in the sticky PR mini header,
+  // whose overflow: hidden clips the category dropdown.
+  return toolbarAnchors.find((anchor) => {
     const text = getAccessibleText(anchor);
-    if (text === 'all commits' || text.includes('submit review') || /\d+\s*\/\s*\d+\s+viewed/.test(text)) {
-      return anchor;
-    }
-  }
-
-  return null;
+    return text === 'all commits' || /\d+\s*\/\s*\d+\s+viewed/.test(text);
+  }) || toolbarAnchors.find((anchor) => getAccessibleText(anchor).includes('submit review')) || null;
 }
 
 function findHostFromAnchors(anchors) {
@@ -719,9 +904,8 @@ function loadReviewCategories() {
   chrome.storage.local.get({wghReviewCategories: ['all']}, (result) => {
     settingsError = chrome.runtime.lastError ? chrome.runtime.lastError.message : '';
     const saved = result && result.wghReviewCategories;
-    selectedCategories = settingsError ? [] : Array.isArray(saved) ? saved.filter((value) =>
-      WGH_FILE_CATEGORIES.some(([category]) => category === value)) : ['all'];
-    if (selectedCategories.includes('all')) selectedCategories = ['all'];
+    selectedCategories = settingsError ? [] : Array.isArray(saved) ? saved.filter(isValidCategory) : ['all'];
+    if (selectedCategories.includes('all')) selectedCategories = toggleCategory(selectedCategories, 'all', true);
     if (!settingsError) {
       const status = document.querySelector(`#${WGH_PR_ACTION_BAR_ID} [role="status"]`);
       if (status) status.textContent = '';
